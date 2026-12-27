@@ -38,8 +38,8 @@ fun AllPhotos(library: Library, index: TimelineIndex, anchor: GridAnchor, onOpen
             val items = grid.layoutInfo.visibleItemsInfo
             val first = ((items.firstOrNull()?.index ?: grid.firstVisibleItemIndex) - index.lead).coerceIn(0, index.total - 1)
             val last = ((items.lastOrNull()?.index ?: grid.firstVisibleItemIndex) - index.lead).coerceIn(0, index.total - 1)
-            index.locate(first).first - 1..index.locate(last).first + 1
-        }.distinctUntilChanged().collect { months -> months.forEach(library.timeline::ensureMonth) }
+            library.timeline.generation to (index.locate(first).first - 1..index.locate(last).first + 1)
+        }.distinctUntilChanged().collect { (_, months) -> months.forEach(library.timeline::ensureMonth) }
     }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

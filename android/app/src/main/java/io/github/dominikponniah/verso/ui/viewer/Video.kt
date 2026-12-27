@@ -38,7 +38,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.compose.PlayerSurface
@@ -46,6 +45,7 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.composables.icons.lucide.R as Lucide
 import io.github.dominikponniah.verso.R
 import io.github.dominikponniah.verso.data.Library
+import io.github.dominikponniah.verso.data.SameOriginDataSource
 import io.github.dominikponniah.verso.ui.Icon
 import io.github.dominikponniah.verso.ui.Label
 import io.github.dominikponniah.verso.ui.Type
@@ -60,7 +60,7 @@ fun BoxScope.Video(library: Library, id: String, ratio: Float, controls: Boolean
     val context = LocalContext.current
     val player = remember(id) {
         val request = library.api.videoRequest(id)
-        val source = DefaultHttpDataSource.Factory().setDefaultRequestProperties(request.headers.associate { it.name to it.value })
+        val source = SameOriginDataSource.Factory(request.headers.associate { it.name to it.value })
         ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
             setMediaItem(MediaItem.fromUri(request.url))
             prepare()

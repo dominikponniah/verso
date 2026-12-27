@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -99,6 +100,12 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     val resources = LocalResources.current
     val window = LocalActivity.current?.window
 
+    // Back in the app, the library is read again: photos may have come and gone meanwhile. An open viewer goes by
+    // place, so it waits.
+    LifecycleStartEffect(library) {
+        if (library.timeline.index != null && opened == null) library.timeline.refresh()
+        onStopOrDispose { }
+    }
     BackHandler(enabled = page != Page.Library) { page = Page.Library }
     BackHandler(enabled = page == Page.Library && mode != Mode.All) {
         mode = if (mode == Mode.Months) Mode.Years else Mode.All

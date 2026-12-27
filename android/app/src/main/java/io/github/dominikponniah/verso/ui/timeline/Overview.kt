@@ -56,7 +56,7 @@ fun Years(library: Library, index: TimelineIndex, onYear: (String) -> Unit) {
     ) {
         items(years, key = { it.id }) { year ->
             val month = index.buckets.indexOfFirst { monthOf(it) == monthOf(year.keyMonth) }
-            LaunchedEffect(month) { library.timeline.ensureMonth(month) }
+            LaunchedEffect(month, library.timeline.generation) { library.timeline.ensureMonth(month) }
             val photos = library.timeline.month(month)
             Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(Card).clickable { onYear(year.id) }) {
                 Cover(library, photos?.getOrNull(photos.size / 2))
@@ -87,7 +87,7 @@ fun Months(library: Library, index: TimelineIndex, start: String?, onPhoto: (Int
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(index.buckets, key = { _, bucket -> bucket }) { month, bucket ->
-            LaunchedEffect(month) { library.timeline.ensureMonth(month) }
+            LaunchedEffect(month, library.timeline.generation) { library.timeline.ensureMonth(month) }
             val photos = library.timeline.month(month)
             val picks = remember(photos) {
                 val places = photos.orEmpty().mapIndexed { place, asset -> asset.id to place }.toMap()

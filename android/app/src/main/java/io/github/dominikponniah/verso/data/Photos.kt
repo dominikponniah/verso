@@ -1,6 +1,7 @@
 package io.github.dominikponniah.verso.data
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,8 +27,16 @@ class Timeline(private val library: Library, private val source: TimelineSource,
     private val settings = TimelineSettings(
         favoritesOnly = false, oldestFirst = oldestFirst, byDateAdded = false, stacked = true, coordinates = false,
     )
-    private val loading = HashSet<Int>()
-    private val months = mutableStateMapOf<Int, List<TimelineAsset>>()
+    /** By bucket, so that a month keeps its photos when others come before it. */
+    private val months = mutableStateMapOf<String, List<TimelineAsset>>()
+    private val loading = HashSet<String>()
+
+    /** The months read since the list of months was last asked for; the others are shown until read again. */
+    private val current = HashSet<String>()
+
+    /** Counts the refreshes, for those in view to ask for their months again. */
+    var generation by mutableIntStateOf(0)
+        private set
 
     var index by mutableStateOf<TimelineIndex?>(null)
         private set
@@ -39,8 +48,15 @@ class Timeline(private val library: Library, private val source: TimelineSource,
         library.scope.launch {
             attempt {
                 val found = library.api.timelineMonths(source, settings).filter { it.count > 0u }
-                months.clear()
-                index = TimelineIndex(found.map { it.bucket }, found.map { it.count.toInt() }, COLUMNS)
+                val buckets = found.map { it.bucket }
+                val counts = found.map { it.count.toInt() }
+                // The same months leave the index as it is, and with it the grid where it was.
+                if (index?.buckets != buckets || index?.counts != counts) {
+                    months.keys.retainAll(buckets.toSet())
+                    index = TimelineIndex(buckets, counts, COLUMNS)
+                }
+                current.clear()
+                generation++
             }
         }
     }
@@ -48,13 +64,13 @@ class Timeline(private val library: Library, private val source: TimelineSource,
     override val count: Int get() = index?.total ?: 0
 
     /** The photos of a month, once read. */
-    fun month(month: Int): List<TimelineAsset>? = months[month]
+    fun month(month: Int): List<TimelineAsset>? = index?.buckets?.getOrNull(month)?.let { months[it] }
 
     override fun asset(photo: Int): TimelineAsset? {
         val index = index ?: return null
         if (photo !in 0 until index.total) return null
         val (month, place) = index.locate(photo)
-        return months[month]?.getOrNull(place)
+        return month(month)?.getOrNull(place)
     }
 
     override fun ensure(photo: Int) {
@@ -65,12 +81,18 @@ class Timeline(private val library: Library, private val source: TimelineSource,
     /** Read a month, unless it is read or on its way. */
     fun ensureMonth(month: Int) {
         val bucket = index?.buckets?.getOrNull(month) ?: return
-        if (month in months || !loading.add(month)) return
+        if (bucket in current || !loading.add(bucket)) return
+        val asked = generation
         library.scope.launch {
             try {
-                library.requests.withPermit { attempt { months[month] = library.api.timelineMonth(source, settings, bucket) } }
+                library.requests.withPermit {
+                    attempt {
+                        months[bucket] = library.api.timelineMonth(source, settings, bucket)
+                        if (asked == generation) current.add(bucket)
+                    }
+                }
             } finally {
-                loading.remove(month)
+                loading.remove(bucket)
             }
         }
     }
