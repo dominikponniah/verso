@@ -60,6 +60,7 @@ import io.github.dominikponniah.verso.data.Library
 import io.github.dominikponniah.verso.data.Photos
 import io.github.dominikponniah.verso.data.Search
 import io.github.dominikponniah.verso.ui.albums.AlbumPage
+import io.github.dominikponniah.verso.upload.UploadPage
 import io.github.dominikponniah.verso.ui.albums.AlbumsPage
 import io.github.dominikponniah.verso.ui.albums.AlbumsState
 import io.github.dominikponniah.verso.ui.albums.OpenAlbum
@@ -87,6 +88,7 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     var monthsStart by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by remember { mutableStateOf<Opened?>(null) }
     var account by remember { mutableStateOf(false) }
+    var uploading by rememberSaveable { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val albums = remember { AlbumsState(library) }
@@ -154,7 +156,7 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     SideEffect {
         window?.let {
             val bars = WindowCompat.getInsetsController(it, view)
-            bars.isAppearanceLightStatusBars = !palette.isDark && !overPhotos && !viewing
+            bars.isAppearanceLightStatusBars = !palette.isDark && (uploading || !overPhotos) && !viewing
             bars.isAppearanceLightNavigationBars = !palette.isDark && !viewing
         }
     }
@@ -238,10 +240,18 @@ fun Root(library: Library, onSignOut: () -> Unit) {
         opened?.let { shown ->
             Viewer(library, shown.photos, shown.photo, shown.rect, { shown.anchor?.tile(it) }) { opened = null }
         }
+        if (uploading) {
+            BackHandler { uploading = false }
+            UploadPage(onBack = { uploading = false }, onUploaded = { library.timeline.refresh() })
+        }
         if (account) {
             Sheet(open = accountOpen, onDismiss = { accountOpen = false }, onClosed = { account = false }) {
                 Label(stringResource(R.string.account), Type.title, modifier = Modifier.padding(bottom = 12.dp))
                 Group { Label(library.account.server, modifier = Modifier.padding(16.dp)) }
+                TextButton(stringResource(R.string.upload)) {
+                    accountOpen = false
+                    uploading = true
+                }
                 TextButton(stringResource(R.string.scroll_test)) { scrollTest() }
                 TextButton(stringResource(R.string.sign_out), palette.destructive, onSignOut)
                 Label(stringResource(R.string.unofficial), Type.footnote, palette.secondary)

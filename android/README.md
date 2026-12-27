@@ -5,8 +5,13 @@ not affiliated with Immich. The app is called "Verso Android (Dev)" (`io.github.
 
 It signs in with an email and password or an API key, shows the library by years, months or all photos with a date
 scroller, and views photos and videos with their details. Albums are shown read only, a photo's owner can make it a
-favourite, which is the only thing the app changes on the server, and search looks for what is in the photos or for
-a file name.
+favourite, and search looks for what is in the photos or for a file name.
+
+Upload (account button on the Albums tab) sends the photos and videos of the chosen folders that the server does not
+have yet, started by hand; the camera's folder is chosen at first, and it waits for Wi-Fi unless switched off. Favourites
+and uploads are all the app changes on the server, and it deletes nothing, there or on the phone. A file the server is
+known to have is not looked at again, so one deleted on the server is not sent back, until signing out. Automatic upload
+is not built yet.
 
 ## Build
 

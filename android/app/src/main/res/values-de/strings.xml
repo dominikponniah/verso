@@ -63,4 +63,22 @@
     <string name="clear">Löschen</string>
     <string name="searching">Suche läuft…</string>
     <string name="nothing_found">Nichts gefunden.</string>
+    <string name="upload">Hochladen</string>
+    <string name="uploading">Wird hochgeladen…</string>
+    <string name="upload_now">Jetzt hochladen</string>
+    <string name="upload_access">Zum Hochladen braucht die App Lesezugriff auf deine Fotos und Videos, samt Aufnahmeort.</string>
+    <string name="allow_access">Zugriff erlauben</string>
+    <string name="open_settings">Einstellungen öffnen</string>
+    <string name="upload_some">Nur die von dir ausgewählten Fotos können hochgeladen werden.</string>
+    <string name="upload_waiting_wifi">Wartet auf WLAN…</string>
+    <string name="upload_waiting">Wartet auf eine Verbindung…</string>
+    <string name="upload_cancelled">Hochladen abgebrochen.</string>
+    <string name="upload_progress">%1$,d von %2$,d in der Mediathek</string>
+    <string name="upload_result">Fertig: %1$,d neu. %2$,d von %3$,d in der Mediathek.</string>
+    <string name="upload_failed">%1$,d fehlgeschlagen: %2$s</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="wifi_only">Nur im WLAN</string>
+    <string name="folders">Ordner</string>
+    <string name="upload_note">Hochladen fügt nur hinzu. Weder auf diesem Handy noch auf dem Server wird etwas gelöscht.</string>
+    <string name="upload_stopped">Hochladen gestoppt.</string>
 </resources>

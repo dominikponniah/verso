@@ -110,5 +110,6 @@ dependencies {
     implementation(libs.lucide)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui.compose)
+    implementation(libs.work.runtime)
     testImplementation(libs.junit)
 }

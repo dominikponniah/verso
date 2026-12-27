@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import io.github.dominikponniah.verso.data.AccountStore
 import io.github.dominikponniah.verso.data.Library
 import io.github.dominikponniah.verso.ui.Root
+import io.github.dominikponniah.verso.upload.Ledger
 import io.github.dominikponniah.verso.ui.SignInScreen
 import io.github.dominikponniah.verso.ui.VersoTheme
 
@@ -28,7 +29,7 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         val library = remember(current) { Library(applicationContext, current) }
                         DisposableEffect(library) { onDispose { library.close() } }
-                        Root(library, onSignOut = { library.forget(); store.clear(); account = null })
+                        Root(library, onSignOut = { library.forget(); Ledger.forget(applicationContext); store.clear(); account = null })
                     }
                 }
             }

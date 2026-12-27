@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use immich_api::timeline::{BucketAsset, TimelineOptions, TimelineScope, YearMonth};
 use immich_api::{
@@ -22,6 +23,7 @@ use immich_api::{
     Activity, ActivityFilter, ActivityStatistics, AssetEdit, BulkIdResult, DuplicateGroup, DuplicateResolution, ExploreGroup, Face,
     ApiKey, MemoryChanges, MirrorAxis, Notification, NotificationFilter, ServerFeatures, Session, Stack, SuggestionKind, SuggestionQuery,
     TagChanges, UserDetails,
+    UploadCheck, UploadOutcome,
 };
 
 use crate::{failed, on_runtime, BridgeError, Credential};
@@ -321,6 +323,37 @@ impl ApiConnection {
             .map_err(refused)?;
             log::info!("typed: {bucket} of {scope:?}: {} Assets", assets.len());
             Ok(assets.into_iter().map(TimelineAsset::from).collect())
+        })
+        .await
+    }
+}
+
+// Uploading a file the app holds.
+
+#[uniffi::export]
+impl ApiConnection {
+    /// For each checksum (SHA-1, hex or base64), in order: whether the server wants no upload of it, because the
+    /// library has those bytes already (in the trash too) or refuses them.
+    pub async fn upload_check(&self, checksums: Vec<String>) -> Result<Vec<bool>, BridgeError> {
+        let client = self.client.clone();
+        on_runtime(async move {
+            let checks = client.bulk_upload_check(&checksums).await.map_err(refused)?;
+            Ok(checks.into_iter().map(|check| check != UploadCheck::Accept).collect())
+        })
+        .await
+    }
+
+    /// Upload the finished file at `path` as `file_name`; whether it is new in the library. The caller bounds the call:
+    /// no request timeout applies.
+    pub async fn upload_original(&self, path: String, file_name: String, created: SystemTime, modified: SystemTime) -> Result<bool, BridgeError> {
+        let client = self.client.clone();
+        on_runtime(async move {
+            let outcome = client
+                .upload_asset(std::path::Path::new(&path), &file_name, created.into(), modified.into())
+                .await
+                .map_err(refused)?;
+            log::info!("typed: an upload");
+            Ok(matches!(outcome, UploadOutcome::Created(_)))
         })
         .await
     }
