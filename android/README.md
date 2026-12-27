@@ -7,11 +7,13 @@ It signs in with an email and password or an API key, shows the library by years
 scroller, and views photos and videos with their details. Albums are shown read only, a photo's owner can make it a
 favourite, and search looks for what is in the photos or for a file name.
 
-Upload (account button on the Albums tab) sends the photos and videos of the chosen folders that the server does not
-have yet, started by hand; the camera's folder is chosen at first, and it waits for Wi-Fi unless switched off. Favourites
-and uploads are all the app changes on the server, and it deletes nothing, there or on the phone. A file the server is
-known to have is not looked at again, so one deleted on the server is not sent back, until signing out. Automatic upload
-is not built yet.
+Backup (account button on the Albums tab) sends the photos and videos of the chosen folders that the server does not
+have yet; the camera's folder is chosen at first. "Back Up Now" does it by hand. With "Upload Automatically" on, new
+photos go as they are taken, and every hour what that missed. Without "Use Cellular" it waits for Wi-Fi. Android stops
+long work in the background after some minutes and carries on later, so a large first backup is quickest with the app
+open. Favourites and uploads are all the app changes on the server, and it deletes nothing, there or on the phone. A
+file the server is known to have is not looked at again, so one deleted on the server is not sent back, until signing
+out.
 
 ## Build
 
@@ -38,7 +40,7 @@ Gradle builds the bridge (`shared/verso-bridge`) and its Kotlin bindings itself.
 
 ## Frame times
 
-The account button on the Albums tab has a scroll test: it scrolls through 10,000 photos (the library needs that many)
+The account sheet (the button on the Albums tab) has a scroll test: it scrolls through 10,000 photos (the library needs that many)
 and shows the frame times the system measured. A debug build draws Compose noticeably slower than a release build would.
 
 ## Licences

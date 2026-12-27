@@ -95,7 +95,7 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
         val place by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "thumb")
         Box(
             Modifier.offset(x = place).width(width).fillMaxHeight().padding(2.dp).clip(CircleShape)
-                .background(if (palette.isDark) Color(0x665A5A5F) else Color(0x1F787880)),
+                .background(if (palette.isDark) Color(0x4DFFFFFF) else Color.White),
         )
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { index, text ->
@@ -111,7 +111,7 @@ class Tab(val icon: Int, val name: String)
 
 /** A tab of the floating bar. */
 @Composable
-fun TabItem(tab: Tab, selected: Boolean, width: Dp, onClick: () -> Unit) {
+fun TabItem(tab: Tab, selected: Boolean, width: Dp, labelled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val color = if (selected) palette.accent else palette.label
     Column(
@@ -121,7 +121,7 @@ fun TabItem(tab: Tab, selected: Boolean, width: Dp, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(tab.icon, null, 23.dp, color)
-        Label(tab.name, Type.caption.copy(fontSize = Type.caption.fontSize * 0.85f), color)
+        Icon(tab.icon, tab.name.takeIf { !labelled }, if (labelled) 23.dp else 26.dp, color)
+        if (labelled) Label(tab.name, Type.caption.copy(fontSize = Type.caption.fontSize * 0.85f), color)
     }
 }

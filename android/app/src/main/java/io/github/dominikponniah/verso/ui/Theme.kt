@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
 /** The system colours of an iPhone app: the iPhone edition takes its platform's colours too (DESIGN.md, "Colours"). */
-class Palette(
+data class Palette(
     val background: Color,
     val group: Color,
     val label: Color,

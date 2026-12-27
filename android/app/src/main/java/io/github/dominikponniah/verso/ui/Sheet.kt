@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,8 +49,17 @@ import kotlinx.coroutines.launch
  * [open] false lets it slide away, then [onClosed] is told.
  */
 @Composable
-fun Sheet(open: Boolean, onDismiss: () -> Unit, onClosed: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val palette = LocalPalette.current
+fun Sheet(
+    open: Boolean,
+    onDismiss: () -> Unit,
+    onClosed: () -> Unit,
+    tall: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // In the dark a sheet stands on a lighter ground than the page under it.
+    val palette = LocalPalette.current.let {
+        if (it.isDark) it.copy(background = Color(0xFF1C1C1E), group = Color(0xFF2C2C2E)) else it
+    }
     BackHandler(enabled = open, onBack = onDismiss)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = with(LocalDensity.current) { maxHeight.toPx() }
@@ -60,7 +70,7 @@ fun Sheet(open: Boolean, onDismiss: () -> Unit, onClosed: () -> Unit, content: @
         val motion = spring<Float>(dampingRatio = 0.86f, stiffness = 350f)
         LaunchedEffect(open) {
             if (open) {
-                top.animateTo(medium, motion)
+                top.animateTo(if (tall) large else medium, motion)
             } else {
                 top.animateTo(height, motion)
                 onClosed()
@@ -106,7 +116,7 @@ fun Sheet(open: Boolean, onDismiss: () -> Unit, onClosed: () -> Unit, content: @
             Modifier.offset { IntOffset(0, top.value.toInt()) }
                 .fillMaxWidth()
                 .height(maxHeight - with(LocalDensity.current) { large.toDp() })
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .background(palette.background)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .draggable(rememberDraggableState { drag(it) }, Orientation.Vertical, onDragStopped = { settle(it) }),
@@ -114,11 +124,13 @@ fun Sheet(open: Boolean, onDismiss: () -> Unit, onClosed: () -> Unit, content: @
             Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(palette.separator))
             }
-            Column(
-                Modifier.fillMaxWidth().nestedScroll(nested).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp),
-                content = content,
-            )
+            CompositionLocalProvider(LocalPalette provides palette) {
+                Column(
+                    Modifier.fillMaxWidth().nestedScroll(nested).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp),
+                    content = content,
+                )
+            }
         }
     }
 }

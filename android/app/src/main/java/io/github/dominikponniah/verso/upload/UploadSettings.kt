@@ -13,9 +13,23 @@ class UploadSettings(context: Context) {
         get() = preferences.getStringSet("folders", null)
         set(value) = preferences.edit().putStringSet("folders", value).apply()
 
-    var wifiOnly: Boolean
-        get() = preferences.getBoolean("wifi_only", true)
-        set(value) = preferences.edit().putBoolean("wifi_only", value).apply()
+    /** New photos and videos go on their own. */
+    var automatic: Boolean
+        get() = preferences.getBoolean("automatic", false)
+        set(value) = preferences.edit().putBoolean("automatic", value).apply()
+
+    var cellularPhotos: Boolean
+        get() = preferences.getBoolean("cellular_photos", false)
+        set(value) = preferences.edit().putBoolean("cellular_photos", value).apply()
+
+    var cellularVideos: Boolean
+        get() = preferences.getBoolean("cellular_videos", false)
+        set(value) = preferences.edit().putBoolean("cellular_videos", value).apply()
+
+    /** For uploading on its own; an upload started by hand runs either way. */
+    var chargingOnly: Boolean
+        get() = preferences.getBoolean("charging_only", false)
+        set(value) = preferences.edit().putBoolean("charging_only", value).apply()
 
     fun chosen(all: List<MediaFolder>): Set<String> = folders ?: all.filter { it.isCamera }.map { it.id }.toSet()
 }
@@ -37,7 +51,7 @@ class Ledger(context: Context) {
     companion object {
         /** Signing out stops the upload and forgets what was sent. */
         fun forget(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.NAME)
+            AutoUpload.cancel(context)
             File(context.filesDir, "uploaded").delete()
             context.getSharedPreferences("upload", Context.MODE_PRIVATE).edit().clear().apply()
         }

@@ -1,5 +1,8 @@
 package io.github.dominikponniah.verso.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
@@ -60,7 +63,8 @@ import io.github.dominikponniah.verso.data.Library
 import io.github.dominikponniah.verso.data.Photos
 import io.github.dominikponniah.verso.data.Search
 import io.github.dominikponniah.verso.ui.albums.AlbumPage
-import io.github.dominikponniah.verso.upload.UploadPage
+import io.github.dominikponniah.verso.upload.AutoUpload
+import io.github.dominikponniah.verso.upload.BackupPage
 import io.github.dominikponniah.verso.ui.albums.AlbumsPage
 import io.github.dominikponniah.verso.ui.albums.AlbumsState
 import io.github.dominikponniah.verso.ui.albums.OpenAlbum
@@ -89,6 +93,8 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     var opened by remember { mutableStateOf<Opened?>(null) }
     var account by remember { mutableStateOf(false) }
     var uploading by rememberSaveable { mutableStateOf(false) }
+    var backup by remember { mutableStateOf(false) }
+    if (uploading) backup = true
     var accountOpen by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val albums = remember { AlbumsState(library) }
@@ -104,10 +110,12 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     val haze = rememberHazeState()
     val resources = LocalResources.current
     val window = LocalActivity.current?.window
+    val context = LocalContext.current
 
     // Back in the app, the library is read again: photos may have come and gone meanwhile. An open viewer goes by
     // place, so it waits.
     LifecycleStartEffect(library) {
+        AutoUpload.apply(context)
         if (library.timeline.index != null && opened == null) library.timeline.refresh()
         onStopOrDispose { }
     }
@@ -150,14 +158,14 @@ fun Root(library: Library, onSignOut: () -> Unit) {
 
     val palette = LocalPalette.current
     // Over the photos and in the viewer the system's bars need light icons, whatever the theme.
-    val overPhotos = page == Page.Library && mode == Mode.All && index != null && index.total > 0
+    var viewerDark by remember { mutableStateOf(false) }
     val viewing = opened != null
     val view = LocalView.current
     SideEffect {
         window?.let {
             val bars = WindowCompat.getInsetsController(it, view)
-            bars.isAppearanceLightStatusBars = !palette.isDark && (uploading || !overPhotos) && !viewing
-            bars.isAppearanceLightNavigationBars = !palette.isDark && !viewing
+            bars.isAppearanceLightStatusBars = !palette.isDark && !(viewing && viewerDark)
+            bars.isAppearanceLightNavigationBars = !palette.isDark && !(viewing && viewerDark)
         }
     }
     Box(Modifier.fillMaxSize().background(palette.background)) {
@@ -238,23 +246,28 @@ fun Root(library: Library, onSignOut: () -> Unit) {
         }
 
         opened?.let { shown ->
-            Viewer(library, shown.photos, shown.photo, shown.rect, { shown.anchor?.tile(it) }) { opened = null }
-        }
-        if (uploading) {
-            BackHandler { uploading = false }
-            UploadPage(onBack = { uploading = false }, onUploaded = { library.timeline.refresh() })
+            Viewer(library, shown.photos, shown.photo, shown.rect, { shown.anchor?.tile(it) }, onDark = { viewerDark = it }) { opened = null }
         }
         if (account) {
-            Sheet(open = accountOpen, onDismiss = { accountOpen = false }, onClosed = { account = false }) {
-                Label(stringResource(R.string.account), Type.title, modifier = Modifier.padding(bottom = 12.dp))
+            Sheet(open = accountOpen, onDismiss = { accountOpen = false }, onClosed = { account = false }, tall = true) {
+                SheetHeader(stringResource(R.string.account)) { accountOpen = false }
                 Group { Label(library.account.server, modifier = Modifier.padding(16.dp)) }
-                TextButton(stringResource(R.string.upload)) {
-                    accountOpen = false
-                    uploading = true
+                Spacer(Modifier.height(20.dp))
+                Group {
+                    DisclosureRow(Lucide.drawable.lucide_ic_cloud_upload, stringResource(R.string.backup)) { uploading = true }
+                    Separator()
+                    DisclosureRow(Lucide.drawable.lucide_ic_gauge, stringResource(R.string.scroll_test)) { scrollTest() }
                 }
-                TextButton(stringResource(R.string.scroll_test)) { scrollTest() }
-                TextButton(stringResource(R.string.sign_out), palette.destructive, onSignOut)
-                Label(stringResource(R.string.unofficial), Type.footnote, palette.secondary)
+                Spacer(Modifier.height(20.dp))
+                Group { TextButton(stringResource(R.string.sign_out), palette.destructive, onSignOut) }
+                Label(stringResource(R.string.unofficial), Type.footnote, palette.secondary, Modifier.padding(16.dp, 10.dp))
+            }
+        }
+        // Over the account's sheet, as the iPhone pushes it.
+        if (backup) {
+            Sheet(open = uploading, onDismiss = { uploading = false }, onClosed = { backup = false }, tall = true) {
+                SheetHeader(stringResource(R.string.backup)) { uploading = false }
+                BackupPage()
             }
         }
         result?.let { text ->
@@ -299,12 +312,12 @@ private fun Title(library: Library, index: TimelineIndex, grid: LazyGridState, m
         }
     }
     val over = mode == Mode.All
-    val color = if (over) Color.White else LocalPalette.current.label
-    val shade = if (over) {
-        Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))
-    } else {
-        Brush.verticalGradient(listOf(LocalPalette.current.background, LocalPalette.current.background.copy(alpha = 0f)))
-    }
+    val ground = LocalPalette.current.background
+    val color = LocalPalette.current.label
+    // What runs on under the title fades into the page's ground, with no edge.
+    val shade = Brush.verticalGradient(
+        0f to ground.copy(alpha = 0.92f), 0.6f to ground.copy(alpha = 0.7f), 1f to ground.copy(alpha = 0f),
+    )
     Column(Modifier.fillMaxWidth().background(shade).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
         Label(stringResource(R.string.library), Type.largeTitle, color)
         Label(
@@ -351,11 +364,11 @@ private fun BottomBar(
         ) { small ->
             if (small) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Box(Modifier.glass().padding(4.dp)) { TabItem(library, true, 54.dp) { onPage(Page.Library) } }
+                    Box(Modifier.glass().padding(4.dp)) { TabItem(library, true, 54.dp, labelled = false) { onPage(Page.Library) } }
                     Box(Modifier.weight(1f).glass().padding(horizontal = 4.dp, vertical = 13.dp)) {
                         Segmented(modes, mode.ordinal, Modifier.fillMaxWidth()) { onMode(Mode.entries[it]) }
                     }
-                    Box(Modifier.glass().padding(4.dp)) { TabItem(search, false, 54.dp) { onPage(Page.Search) } }
+                    Box(Modifier.glass().padding(4.dp)) { TabItem(search, false, 54.dp, labelled = false) { onPage(Page.Search) } }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -367,5 +380,18 @@ private fun BottomBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DisclosureRow(icon: Int, text: String, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, 22.dp, palette.accent)
+        Label(text, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        Icon(Lucide.drawable.lucide_ic_chevron_right, null, 18.dp, palette.secondary)
     }
 }

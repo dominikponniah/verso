@@ -19,7 +19,6 @@
         <item quantity="one">%,d item</item>
         <item quantity="other">%,d items</item>
     </plurals>
-    <string name="server_version">Immich %s</string>
 
     <string name="error_signed_out">The server no longer accepts this sign-in.</string>
     <string name="error_unreachable">The server cannot be reached.</string>
@@ -63,22 +62,35 @@
     <string name="clear">Clear</string>
     <string name="searching">Searching…</string>
     <string name="nothing_found">Nothing found.</string>
-    <string name="upload">Upload</string>
     <string name="uploading">Uploading…</string>
-    <string name="upload_now">Upload Now</string>
     <string name="upload_access">To upload, the app needs to read your photos and videos, including where they were taken.</string>
     <string name="allow_access">Allow Access</string>
     <string name="open_settings">Open Settings</string>
     <string name="upload_some">Only the photos you selected can be uploaded.</string>
     <string name="upload_waiting_wifi">Waiting for Wi-Fi…</string>
     <string name="upload_waiting">Waiting for a connection…</string>
-    <string name="upload_cancelled">Upload cancelled.</string>
     <string name="upload_progress">%1$,d of %2$,d in the library</string>
-    <string name="upload_result">Done: %1$,d new. %2$,d of %3$,d in the library.</string>
-    <string name="upload_failed">%1$,d failed: %2$s</string>
     <string name="cancel">Cancel</string>
-    <string name="wifi_only">Only on Wi-Fi</string>
     <string name="folders">Folders</string>
     <string name="upload_note">Uploading only adds. Nothing is deleted on this phone or on the server.</string>
-    <string name="upload_stopped">Upload stopped.</string>
+    <string name="backup">Backup</string>
+    <string name="upload_now">Back Up Now</string>
+    <string name="backing_up">Backing up</string>
+    <string name="backup_stopped">Backup Stopped</string>
+    <string name="backed_up">Backed Up</string>
+    <string name="backup_waiting">Waiting</string>
+    <string name="waits_charger">Waiting for the charger…</string>
+    <string name="on_this_phone">On This Phone · %1$s</string>
+    <string name="in_immich">In Immich</string>
+    <string name="to_upload">To Upload</string>
+    <string name="uploading_options">Uploading</string>
+    <string name="automatic">Upload Automatically</string>
+    <string name="cellular_photos">Use Cellular for Photos</string>
+    <string name="cellular_videos">Use Cellular for Videos</string>
+    <string name="charging_only">Only While Charging</string>
+    <string name="upload">Backup</string>
+    <plurals name="to_go">
+        <item quantity="one">%,d item to go</item>
+        <item quantity="other">%,d items to go</item>
+    </plurals>
 </resources>

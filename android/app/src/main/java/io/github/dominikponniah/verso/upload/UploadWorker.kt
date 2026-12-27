@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -26,6 +27,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import uniffi.verso_bridge.ApiConnection
+import uniffi.verso_bridge.BridgeException
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -58,6 +60,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     private var failed = 0
     private var inARow = 0
     private var lastError: String? = null
+    private var stop = false
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val account = AccountStore(applicationContext).load() ?: return@withContext Result.failure()
@@ -65,43 +68,57 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         // Without the right to run in the foreground, the upload still runs as long as the system lets it.
         runCatching { setForeground(getForegroundInfo()) }
 
-        val all = Media.items(applicationContext)
-        val chosen = UploadSettings(applicationContext).chosen(Media.folders(all))
+        val settings = UploadSettings(applicationContext)
         val ledger = Ledger(applicationContext)
-        val items = all.filter { it.folder in chosen }
-        val open = items.filter { it.key !in ledger }
-        total = items.size
-        done = total - open.size
-        report()
+        val tried = HashSet<String>()
 
         val temporary = File(applicationContext.cacheDir, "upload").apply { deleteRecursively(); mkdirs() }
         val api = ApiConnection(account.server, account.credential, null)
         try {
-            for (batch in open.chunked(BATCH)) {
-                val checksums = batch.mapNotNull { item -> attempt(server = false) { item to checksum(item) } }
-                if (checksums.isNotEmpty()) {
-                    val there = attempt { api.uploadCheck(checksums.map { it.second }) }
-                    if (there != null) {
-                        for ((place, pair) in checksums.withIndex()) {
-                            val item = pair.first
-                            val ok = there[place] || attempt { send(api, item, temporary) } != null
-                            if (ok) {
-                                ledger.add(item.key)
-                                done++
-                            }
-                            report()
-                            if (inARow >= FAILURES_IN_A_ROW) break
-                        }
-                    }
+            // Again until a look finds nothing new: photos are taken while others go.
+            while (!stop) {
+                val all = Media.items(applicationContext)
+                val chosen = settings.chosen(Media.folders(all))
+                val items = all.filter { it.folder in chosen }
+                val open = items.filter { it.key !in ledger && it.key !in tried && allowed(it, settings) }
+                total = items.size
+                done = items.count { it.key in ledger }
+                report()
+                if (open.isEmpty()) break
+                for (batch in open.chunked(BATCH)) {
+                    batch.forEach { tried.add(it.key) }
+                    upload(api, batch.filter { allowed(it, settings) }, ledger, temporary)
+                    if (stop) break
                 }
-                if (inARow >= FAILURES_IN_A_ROW) break
             }
         } finally {
             temporary.deleteRecursively()
             api.destroy()
         }
         val output = UploadProgress(total, done, sent, failed, lastError).data()
-        if (inARow >= FAILURES_IN_A_ROW) Result.failure(output) else Result.success(output)
+        if (stop) Result.failure(output) else Result.success(output)
+    }
+
+    /** Whether the network in use may carry this file: on a metered one, only what the settings let through. */
+    private fun allowed(item: MediaItem, settings: UploadSettings): Boolean {
+        val network = applicationContext.getSystemService(ConnectivityManager::class.java)
+        if (!network.isActiveNetworkMetered) return true
+        return if (item.isVideo) settings.cellularVideos else settings.cellularPhotos
+    }
+
+    private suspend fun upload(api: ApiConnection, batch: List<MediaItem>, ledger: Ledger, temporary: File) {
+        val checksums = batch.mapNotNull { item -> attempt(server = false) { item to checksum(item) } }
+        if (checksums.isEmpty()) return
+        val there = attempt { api.uploadCheck(checksums.map { it.second }) } ?: return
+        for ((place, pair) in checksums.withIndex()) {
+            if (stop) return
+            val item = pair.first
+            if (there[place] || attempt { send(api, item, temporary) } != null) {
+                ledger.add(item.key)
+                done++
+            }
+            report()
+        }
     }
 
     /**
@@ -124,6 +141,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     private fun note(error: Exception, server: Boolean): Nothing? {
         failed++
         if (server) inARow++
+        // What the next file would meet as well ends the run at once: signed out, no right to upload, the server full.
+        val hopeless = error is BridgeException.NotAuthenticated || error is BridgeException.NotPermitted ||
+            error is BridgeException.UntrustedCertificate || (error is BridgeException.Refused && error.status.toInt() == 507)
+        if (hopeless || inARow >= FAILURES_IN_A_ROW) stop = true
         lastError = applicationContext.resources.describe(error)
         return null
     }
@@ -180,13 +201,20 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     companion object {
         const val NAME = "upload"
 
-        /** Upload now, or once on Wi-Fi where the settings ask for it. One upload runs at a time. */
-        fun start(context: Context) {
-            val network = if (UploadSettings(context).wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
-            val request = OneTimeWorkRequestBuilder<UploadWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
+        /**
+         * Ask for an upload. One runs at a time; by hand it takes the place of one still waiting, and does not wait for
+         * the charger.
+         */
+        fun start(context: Context, byHand: Boolean) {
+            val settings = UploadSettings(context)
+            val cellular = settings.cellularPhotos || settings.cellularVideos
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (cellular) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                .setRequiresCharging(!byHand && settings.chargingOnly)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.KEEP, request)
+            val request = OneTimeWorkRequestBuilder<UploadWorker>().setConstraints(constraints).build()
+            val policy = if (byHand) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, request)
         }
 
         fun cancel(context: Context) {

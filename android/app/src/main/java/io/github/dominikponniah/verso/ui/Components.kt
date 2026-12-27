@@ -1,5 +1,17 @@
 package io.github.dominikponniah.verso.ui
 
+import io.github.dominikponniah.verso.R
+import com.composables.icons.lucide.R as Lucide
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -97,5 +109,36 @@ fun FilledButton(text: String, enabled: Boolean, onClick: () -> Unit) {
 fun TextButton(text: String, color: Color = LocalPalette.current.accent, onClick: () -> Unit) {
     Box(Modifier.clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         Label(text, color = color)
+    }
+}
+
+/** A row with an iPhone's switch. */
+@Composable
+fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val place by animateDpAsState(if (on) 22.dp else 2.dp, label = "switch")
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!on) }.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Label(text, modifier = Modifier.weight(1f))
+        Box(Modifier.size(51.dp, 31.dp).clip(CircleShape).background(if (on) Color(0xFF34C759) else LocalPalette.current.separator)) {
+            Box(Modifier.offset(x = place, y = 2.dp).size(27.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+}
+
+/** A sheet's title in the middle and its blue close button. */
+@Composable
+fun SheetHeader(title: String, onClose: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(bottom = 16.dp).height(44.dp), contentAlignment = Alignment.Center) {
+        Label(title, Type.headline)
+        val close = stringResource(R.string.done)
+        Box(
+            Modifier.align(Alignment.CenterEnd).size(44.dp).clip(CircleShape).background(LocalPalette.current.accent)
+                .clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = close },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Lucide.drawable.lucide_ic_x, null, 22.dp, Color.White)
+        }
     }
 }
