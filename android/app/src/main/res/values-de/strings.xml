@@ -16,8 +16,8 @@
     <string name="retry">Erneut versuchen</string>
     <string name="empty_library">Noch keine Fotos.</string>
     <plurals name="items">
-        <item quantity="one">%d Objekt</item>
-        <item quantity="other">%d Objekte</item>
+        <item quantity="one">%,d Objekt</item>
+        <item quantity="other">%,d Objekte</item>
     </plurals>
     <string name="server_version">Immich %s</string>
 

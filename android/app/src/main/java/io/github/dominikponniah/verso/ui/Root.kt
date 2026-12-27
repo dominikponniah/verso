@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +46,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
@@ -144,6 +147,17 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     }
 
     val palette = LocalPalette.current
+    // Over the photos and in the viewer the system's bars need light icons, whatever the theme.
+    val overPhotos = page == Page.Library && mode == Mode.All && index != null && index.total > 0
+    val viewing = opened != null
+    val view = LocalView.current
+    SideEffect {
+        window?.let {
+            val bars = WindowCompat.getInsetsController(it, view)
+            bars.isAppearanceLightStatusBars = !palette.isDark && !overPhotos && !viewing
+            bars.isAppearanceLightNavigationBars = !palette.isDark && !viewing
+        }
+    }
     Box(Modifier.fillMaxSize().background(palette.background)) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
             when (page) {
