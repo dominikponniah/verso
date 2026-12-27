@@ -77,7 +77,7 @@ fun Tile(library: Library, asset: TimelineAsset?, modifier: Modifier = Modifier)
         if (!asset.isImage) {
             Label(asset.durationMs?.let(::duration) ?: "", Type.caption, Color.White, corner.align(Alignment.BottomEnd))
         }
-        if (asset.isFavorite) {
+        if (library.isFavorite(asset)) {
             Box(corner.align(Alignment.BottomStart)) { Icon(Lucide.drawable.lucide_ic_heart, null, 15.dp, Color.White) }
         }
         if (asset.stackId != null) {

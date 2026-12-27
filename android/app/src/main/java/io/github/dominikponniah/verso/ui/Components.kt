@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -28,8 +29,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun Label(text: String, style: TextStyle = Type.body, color: Color = LocalPalette.current.label, modifier: Modifier = Modifier) {
-    BasicText(text, modifier, style = style.copy(color = color))
+fun Label(text: String, style: TextStyle = Type.body, color: Color = LocalPalette.current.label, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    BasicText(text, modifier, style = style.copy(color = color), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 /** A grouped list's box. */

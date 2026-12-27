@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,13 +41,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +53,14 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.dominikponniah.verso.R
 import io.github.dominikponniah.verso.data.Library
+import io.github.dominikponniah.verso.data.Photos
+import io.github.dominikponniah.verso.data.Search
+import io.github.dominikponniah.verso.ui.albums.AlbumPage
+import io.github.dominikponniah.verso.ui.albums.AlbumsPage
+import io.github.dominikponniah.verso.ui.albums.AlbumsState
+import io.github.dominikponniah.verso.ui.albums.OpenAlbum
+import io.github.dominikponniah.verso.ui.search.SearchPage
+import io.github.dominikponniah.verso.ui.timeline.GridAnchor
 import io.github.dominikponniah.verso.data.TimelineIndex
 import io.github.dominikponniah.verso.data.localTime
 import io.github.dominikponniah.verso.ui.timeline.AllPhotos
@@ -66,7 +73,7 @@ import java.time.format.FormatStyle
 
 private enum class Page { Library, Albums, Search }
 private enum class Mode { Years, Months, All }
-private class Opened(val photo: Int, val rect: Rect?)
+private class Opened(val photos: Photos, val photo: Int, val rect: Rect?, val anchor: GridAnchor?)
 
 /** The signed-in app: the tabs, the library's pages, and the viewer over them. */
 @Composable
@@ -78,11 +85,15 @@ fun Root(library: Library, onSignOut: () -> Unit) {
     var account by remember { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
-    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
+    val albums = remember { AlbumsState(library) }
+    var album by remember { mutableStateOf<OpenAlbum?>(null) }
+    val search = remember { Search(library) }
+    val searchAnchor = remember { GridAnchor(LazyGridState()) }
     val scope = rememberCoroutineScope()
-    val index = library.index
+    val index = library.timeline.index
     // The grid opens at its newest photos: the last cell, which the grid keeps at its bottom.
     val grid = remember(index) { LazyGridState((index?.cells ?: 1) - 1) }
+    val anchor = remember(grid) { GridAnchor(grid) }
     val atNewest by remember(grid) { derivedStateOf { !grid.canScrollForward } }
     val haze = rememberHazeState()
     val resources = LocalResources.current
@@ -93,19 +104,11 @@ fun Root(library: Library, onSignOut: () -> Unit) {
         mode = if (mode == Mode.Months) Mode.Years else Mode.All
     }
 
-    /** The rectangle of a photo's tile on the screen, the grid scrolled to show it. */
-    suspend fun tile(photo: Int): Rect? {
-        if (index == null || page != Page.Library || mode != Mode.All) return null
-        val cell = photo + index.lead
-        fun find() = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cell }
-        if (find() == null) {
-            grid.scrollToItem((cell - index.columns * 2).coerceAtLeast(0))
-            withFrameNanos { }
-        }
-        val item = find() ?: return null
-        val top = item.offset.y - grid.layoutInfo.viewportStartOffset
-        return Rect(gridOrigin + Offset(item.offset.x.toFloat(), top.toFloat()), Size(item.size.width.toFloat(), item.size.height.toFloat()))
+    fun open(photos: Photos, photo: Int, from: GridAnchor) {
+        scope.launch { opened = Opened(photos, photo, from.tile(photo), from) }
     }
+    BackHandler(enabled = page == Page.Albums && album != null) { album = null }
+    LaunchedEffect(page) { if (page == Page.Albums && albums.albums == null) albums.refresh() }
 
     /** Scrolls up through 10,000 photos at a steady fast pace, and reports the frame times. */
     fun scrollTest() {
@@ -149,11 +152,7 @@ fun Root(library: Library, onSignOut: () -> Unit) {
                         label = "mode",
                     ) { shown ->
                         when (shown) {
-                            Mode.All -> Box(Modifier.onGloballyPositioned { gridOrigin = it.positionInRoot() }) {
-                                AllPhotos(library, index, grid) { photo ->
-                                    scope.launch { opened = Opened(photo, tile(photo)) }
-                                }
-                            }
+                            Mode.All -> AllPhotos(library, index, anchor) { open(library.timeline, it, anchor) }
                             Mode.Months -> Months(library, index, monthsStart) { photo ->
                                 mode = Mode.All
                                 scope.launch { grid.scrollToItem((photo + index.lead - index.columns * 2).coerceAtLeast(0)) }
@@ -165,20 +164,32 @@ fun Root(library: Library, onSignOut: () -> Unit) {
                         }
                     }
                 }
-                Page.Albums -> LargeTitlePage(
-                    stringResource(R.string.albums),
-                    trailing = {
-                        GlassButton(Lucide.drawable.lucide_ic_circle_user_round, stringResource(R.string.account)) {
-                            account = true
-                            accountOpen = true
+                Page.Albums -> AnimatedContent(
+                    album,
+                    transitionSpec = {
+                        // A page pushed from the side, and back.
+                        if (targetState != null) {
+                            slideInHorizontally(spring(stiffness = 400f)) { it }.togetherWith(slideOutHorizontally { -it / 3 })
+                        } else {
+                            slideInHorizontally(spring(stiffness = 400f)) { -it / 3 }.togetherWith(slideOutHorizontally { it })
                         }
                     },
-                ) {
-                    item { Label(stringResource(R.string.not_yet), color = palette.secondary) }
+                    label = "album",
+                ) { shown ->
+                    if (shown == null) {
+                        AlbumsPage(
+                            library, albums,
+                            onAccount = {
+                                account = true
+                                accountOpen = true
+                            },
+                            onAlbum = { album = OpenAlbum(library, it) },
+                        )
+                    } else {
+                        AlbumPage(library, shown, onBack = { album = null }) { open(shown.timeline, it, shown.anchor) }
+                    }
                 }
-                Page.Search -> LargeTitlePage(stringResource(R.string.search)) {
-                    item { Label(stringResource(R.string.not_yet), color = palette.secondary) }
-                }
+                Page.Search -> SearchPage(library, search, searchAnchor) { open(search, it, searchAnchor) }
             }
         }
 
@@ -188,6 +199,7 @@ fun Root(library: Library, onSignOut: () -> Unit) {
             BottomBar(
                 page, mode, shrunk,
                 onPage = { next ->
+                    if (next == Page.Albums && page == Page.Albums) album = null
                     if (next == Page.Library && page == Page.Library && index != null) {
                         // A tap on the tab shown goes to the newest photos.
                         if (mode != Mode.All) mode = Mode.All else scope.launch { grid.animateScrollToItem(index.cells - 1) }
@@ -203,7 +215,7 @@ fun Root(library: Library, onSignOut: () -> Unit) {
         }
 
         opened?.let { shown ->
-            if (index != null) Viewer(library, index, shown.photo, shown.rect, ::tile) { opened = null }
+            Viewer(library, shown.photos, shown.photo, shown.rect, { shown.anchor?.tile(it) }) { opened = null }
         }
         if (account) {
             Sheet(open = accountOpen, onDismiss = { accountOpen = false }, onClosed = { account = false }) {
@@ -228,13 +240,13 @@ fun Root(library: Library, onSignOut: () -> Unit) {
 
 @Composable
 private fun Status(library: Library) {
-    val failure = library.failure
+    val failure = library.timeline.failure
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         if (failure == null) {
             Label(stringResource(R.string.loading), color = LocalPalette.current.secondary)
         } else {
             Label(LocalResources.current.describe(failure), color = LocalPalette.current.destructive, modifier = Modifier.padding(24.dp))
-            TextButton(stringResource(R.string.retry)) { library.refresh() }
+            TextButton(stringResource(R.string.retry)) { library.timeline.refresh() }
         }
     }
 }
@@ -248,7 +260,7 @@ private fun Title(library: Library, index: TimelineIndex, grid: LazyGridState, m
         derivedStateOf {
             if (!grid.canScrollForward) return@derivedStateOf null
             val items = grid.layoutInfo.visibleItemsInfo
-            fun day(cell: Int?) = cell?.let { library.asset((it - index.lead).coerceAtLeast(0)) }
+            fun day(cell: Int?) = cell?.let { library.timeline.asset((it - index.lead).coerceAtLeast(0)) }
                 ?.let { runCatching { format.format(localTime(it.fileCreatedAt, it.localOffsetHours)) }.getOrNull() }
             val first = day(items.firstOrNull()?.index)
             val last = day(items.lastOrNull()?.index)

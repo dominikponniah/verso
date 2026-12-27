@@ -8,7 +8,10 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -50,16 +55,18 @@ import dev.chrisbanes.haze.rememberHazeState
 import io.github.dominikponniah.verso.R
 import io.github.dominikponniah.verso.data.Library
 import io.github.dominikponniah.verso.data.Thumbnail
-import io.github.dominikponniah.verso.data.TimelineIndex
+import io.github.dominikponniah.verso.data.Photos
 import io.github.dominikponniah.verso.data.localTime
 import io.github.dominikponniah.verso.ui.GlassButton
 import io.github.dominikponniah.verso.ui.Label
 import io.github.dominikponniah.verso.ui.LocalHaze
 import io.github.dominikponniah.verso.ui.Sheet
 import io.github.dominikponniah.verso.ui.Type
+import io.github.dominikponniah.verso.ui.describe
 import io.github.dominikponniah.verso.ui.glass
 import io.github.dominikponniah.verso.ui.timeline.Picture
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.verso_bridge.TimelineAsset
 import java.time.format.DateTimeFormatter
@@ -80,13 +87,13 @@ private fun ratioOf(asset: TimelineAsset?): Float = asset?.ratio?.toFloat()?.tak
 @Composable
 fun Viewer(
     library: Library,
-    index: TimelineIndex,
+    photos: Photos,
     start: Int,
     startRect: Rect?,
     tile: suspend (Int) -> Rect?,
     onClosed: () -> Unit,
 ) {
-    val pager = rememberPagerState(initialPage = start) { index.total }
+    val pager = rememberPagerState(initialPage = start) { photos.count }
     val scope = rememberCoroutineScope()
     // 0 in the tile, 1 open.
     val open = remember { Animatable(0f) }
@@ -104,11 +111,19 @@ fun Viewer(
         open.animateTo(1f, motion)
         moving = false
     }
-    val current = library.asset(pager.currentPage)
-    LaunchedEffect(pager.currentPage) {
+    val current = photos.asset(pager.currentPage)
+    var message by remember { mutableStateOf<String?>(null) }
+    val resources = LocalResources.current
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(4000)
+            message = null
+        }
+    }
+    // A month read after the page was turned to changes what it needs.
+    LaunchedEffect(pager.currentPage, current == null) {
         zoomed = false
-        val month = index.locate(pager.currentPage).first
-        (month - 1..month + 1).forEach(library::ensure)
+        (pager.currentPage - 1..pager.currentPage + 1).forEach(photos::ensure)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -182,7 +197,7 @@ fun Viewer(
                     translationY = drag.value.y
                 },
             ) { page ->
-                val asset = library.asset(page)
+                val asset = photos.asset(page)
                 val shown = page == pager.settledPage
                 val events = ZoomEvents(
                     onTap = { chrome = !chrome },
@@ -223,12 +238,29 @@ fun Viewer(
                     }
                     current?.let { Heading(it, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp)) }
                     Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp)) {
-                        GlassButton(Lucide.drawable.lucide_ic_info, stringResource(R.string.info)) {
-                            sheet = true
-                            info = true
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            current?.takeIf(library::canFavorite)?.let { asset ->
+                                val favorite = library.isFavorite(asset)
+                                GlassButton(
+                                    if (favorite) R.drawable.heart_filled else Lucide.drawable.lucide_ic_heart,
+                                    stringResource(if (favorite) R.string.unfavorite else R.string.favorite),
+                                ) {
+                                    message = null
+                                    library.setFavorite(asset, !favorite) { message = resources.describe(it) }
+                                }
+                            }
+                            GlassButton(Lucide.drawable.lucide_ic_info, stringResource(R.string.info)) {
+                                sheet = true
+                                info = true
+                            }
                         }
                     }
                 }
+            }
+        }
+        message?.let { text ->
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 72.dp)) {
+                Label(text, Type.footnote, Color.White, Modifier.background(Color(0xE6333333), CircleShape).padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
         if (sheet && current != null) {

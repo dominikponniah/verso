@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -31,9 +32,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 
 /** A page with a large title that scrolls away under a compact glass bar holding the same words. */
 @Composable
-fun LargeTitlePage(title: String, trailing: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
+fun LargeTitlePage(
+    title: String,
+    state: LazyListState = rememberLazyListState(),
+    trailing: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
     val palette = LocalPalette.current
-    val state = rememberLazyListState()
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
     val compact by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > threshold } }

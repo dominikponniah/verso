@@ -46,8 +46,21 @@
     <string name="location">Ort</string>
     <string name="people">Personen</string>
     <string name="no_camera">Keine Kameradaten</string>
-    <string name="not_yet">Noch nicht gebaut.</string>
     <string name="done">Fertig</string>
     <string name="scroll_test">Scrolltest: 10\'000 Fotos</string>
     <string name="scroll_result">%1$d Fotos in %2$.0f s gescrollt\n%3$d Frames\nMedian %4$.1f ms\n90. Perzentil %5$.1f ms\n99. Perzentil %6$.1f ms\nSchlechtester %7$.1f ms\nNach der Frist %8$d (%9$.1f %%)</string>
+    <string name="favorite">Als Favorit markieren</string>
+    <string name="unfavorite">Aus Favoriten entfernen</string>
+    <string name="mine">Meine</string>
+    <string name="shared_with_me">Geteilt</string>
+    <string name="refresh">Neu laden</string>
+    <string name="no_albums">Keine Alben.</string>
+    <string name="unknown_year">Unbekanntes Jahr</string>
+    <string name="by_content">Inhalt</string>
+    <string name="by_name">Dateiname</string>
+    <string name="prompt_content">Was auf dem Foto ist</string>
+    <string name="prompt_name">Dateiname</string>
+    <string name="clear">Löschen</string>
+    <string name="searching">Suche läuft…</string>
+    <string name="nothing_found">Nichts gefunden.</string>
 </resources>

@@ -4,7 +4,9 @@ A native Android app for an Immich library, on the same Rust core as Verso's oth
 not affiliated with Immich. The app is called "Verso Android (Dev)" (`io.github.dominikponniah.verso.dev`).
 
 It signs in with an email and password or an API key, shows the library by years, months or all photos with a date
-scroller, and views photos and videos with their details. Albums, favourites and search are not built yet.
+scroller, and views photos and videos with their details. Albums are shown read only, a photo's owner can make it a
+favourite, which is the only thing the app changes on the server, and search looks for what is in the photos or for
+a file name.
 
 ## Build
 
