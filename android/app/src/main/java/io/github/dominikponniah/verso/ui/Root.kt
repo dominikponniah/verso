@@ -1,0 +1,328 @@
+package io.github.dominikponniah.verso.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.R as Lucide
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import io.github.dominikponniah.verso.R
+import io.github.dominikponniah.verso.data.Library
+import io.github.dominikponniah.verso.data.TimelineIndex
+import io.github.dominikponniah.verso.data.localTime
+import io.github.dominikponniah.verso.ui.timeline.AllPhotos
+import io.github.dominikponniah.verso.ui.timeline.Months
+import io.github.dominikponniah.verso.ui.timeline.Years
+import io.github.dominikponniah.verso.ui.viewer.Viewer
+import kotlinx.coroutines.launch
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+private enum class Page { Library, Albums, Search }
+private enum class Mode { Years, Months, All }
+private class Opened(val photo: Int, val rect: Rect?)
+
+/** The signed-in app: the tabs, the library's pages, and the viewer over them. */
+@Composable
+fun Root(library: Library, onSignOut: () -> Unit) {
+    var page by rememberSaveable { mutableStateOf(Page.Library) }
+    var mode by rememberSaveable { mutableStateOf(Mode.All) }
+    var monthsStart by rememberSaveable { mutableStateOf<String?>(null) }
+    var opened by remember { mutableStateOf<Opened?>(null) }
+    var account by remember { mutableStateOf(false) }
+    var accountOpen by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
+    val scope = rememberCoroutineScope()
+    val index = library.index
+    // The grid opens at its newest photos: the last cell, which the grid keeps at its bottom.
+    val grid = remember(index) { LazyGridState((index?.cells ?: 1) - 1) }
+    val atNewest by remember(grid) { derivedStateOf { !grid.canScrollForward } }
+    val haze = rememberHazeState()
+    val resources = LocalResources.current
+    val window = LocalActivity.current?.window
+
+    BackHandler(enabled = page != Page.Library) { page = Page.Library }
+    BackHandler(enabled = page == Page.Library && mode != Mode.All) {
+        mode = if (mode == Mode.Months) Mode.Years else Mode.All
+    }
+
+    /** The rectangle of a photo's tile on the screen, the grid scrolled to show it. */
+    suspend fun tile(photo: Int): Rect? {
+        if (index == null || page != Page.Library || mode != Mode.All) return null
+        val cell = photo + index.lead
+        fun find() = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cell }
+        if (find() == null) {
+            grid.scrollToItem((cell - index.columns * 2).coerceAtLeast(0))
+            withFrameNanos { }
+        }
+        val item = find() ?: return null
+        val top = item.offset.y - grid.layoutInfo.viewportStartOffset
+        return Rect(gridOrigin + Offset(item.offset.x.toFloat(), top.toFloat()), Size(item.size.width.toFloat(), item.size.height.toFloat()))
+    }
+
+    /** Scrolls up through 10,000 photos at a steady fast pace, and reports the frame times. */
+    fun scrollTest() {
+        if (index == null || window == null) return
+        accountOpen = false
+        page = Page.Library
+        mode = Mode.All
+        scope.launch {
+            grid.scrollToItem(index.cells - 1)
+            withFrameNanos { }
+            val goal = (grid.firstVisibleItemIndex - 10_000).coerceAtLeast(0)
+            val screen = grid.layoutInfo.viewportSize.height.toFloat()
+            FrameStats.start(window)
+            val started = System.nanoTime()
+            while (grid.firstVisibleItemIndex > goal && grid.canScrollBackward) {
+                grid.animateScrollBy(-screen * 8, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing))
+            }
+            val seconds = (System.nanoTime() - started) / 1e9
+            result = FrameStats.stop(window)?.let {
+                resources.getString(
+                    R.string.scroll_result, index.cells - 1 - grid.firstVisibleItemIndex, seconds, it.frames, it.median, it.p90,
+                    it.p99, it.worst, it.late, it.late * 100.0 / it.frames,
+                )
+            }
+        }
+    }
+
+    val palette = LocalPalette.current
+    Box(Modifier.fillMaxSize().background(palette.background)) {
+        Box(Modifier.fillMaxSize().hazeSource(haze)) {
+            when (page) {
+                Page.Library -> when {
+                    index == null -> Status(library)
+                    index.total == 0 -> Box(Modifier.fillMaxSize(), Alignment.Center) { Label(stringResource(R.string.empty_library)) }
+                    else -> AnimatedContent(
+                        mode,
+                        transitionSpec = {
+                            (fadeIn() + scaleIn(spring(stiffness = 400f), initialScale = if (targetState > initialState) 0.9f else 1.1f))
+                                .togetherWith(fadeOut())
+                        },
+                        label = "mode",
+                    ) { shown ->
+                        when (shown) {
+                            Mode.All -> Box(Modifier.onGloballyPositioned { gridOrigin = it.positionInRoot() }) {
+                                AllPhotos(library, index, grid) { photo ->
+                                    scope.launch { opened = Opened(photo, tile(photo)) }
+                                }
+                            }
+                            Mode.Months -> Months(library, index, monthsStart) { photo ->
+                                mode = Mode.All
+                                scope.launch { grid.scrollToItem((photo + index.lead - index.columns * 2).coerceAtLeast(0)) }
+                            }
+                            Mode.Years -> Years(library, index) { year ->
+                                monthsStart = year
+                                mode = Mode.Months
+                            }
+                        }
+                    }
+                }
+                Page.Albums -> LargeTitlePage(
+                    stringResource(R.string.albums),
+                    trailing = {
+                        GlassButton(Lucide.drawable.lucide_ic_circle_user_round, stringResource(R.string.account)) {
+                            account = true
+                            accountOpen = true
+                        }
+                    },
+                ) {
+                    item { Label(stringResource(R.string.not_yet), color = palette.secondary) }
+                }
+                Page.Search -> LargeTitlePage(stringResource(R.string.search)) {
+                    item { Label(stringResource(R.string.not_yet), color = palette.secondary) }
+                }
+            }
+        }
+
+        CompositionLocalProvider(LocalHaze provides haze) {
+            if (page == Page.Library && index != null && index.total > 0) Title(library, index, grid, mode)
+            val shrunk = page == Page.Library && mode == Mode.All && !atNewest
+            BottomBar(
+                page, mode, shrunk,
+                onPage = { next ->
+                    if (next == Page.Library && page == Page.Library && index != null) {
+                        // A tap on the tab shown goes to the newest photos.
+                        if (mode != Mode.All) mode = Mode.All else scope.launch { grid.animateScrollToItem(index.cells - 1) }
+                    }
+                    page = next
+                },
+                onMode = {
+                    monthsStart = null
+                    mode = it
+                },
+                Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        opened?.let { shown ->
+            if (index != null) Viewer(library, index, shown.photo, shown.rect, ::tile) { opened = null }
+        }
+        if (account) {
+            Sheet(open = accountOpen, onDismiss = { accountOpen = false }, onClosed = { account = false }) {
+                Label(stringResource(R.string.account), Type.title, modifier = Modifier.padding(bottom = 12.dp))
+                Group { Label(library.account.server, modifier = Modifier.padding(16.dp)) }
+                TextButton(stringResource(R.string.scroll_test)) { scrollTest() }
+                TextButton(stringResource(R.string.sign_out), palette.destructive, onSignOut)
+                Label(stringResource(R.string.unofficial), Type.footnote, palette.secondary)
+            }
+        }
+        result?.let { text ->
+            BackHandler { result = null }
+            Box(Modifier.fillMaxSize().background(Color(0x66000000)), Alignment.Center) {
+                Column(Modifier.padding(32.dp).clip(RoundedCornerShape(16.dp)).background(palette.group).padding(20.dp)) {
+                    Label(text)
+                    TextButton(stringResource(R.string.done)) { result = null }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Status(library: Library) {
+    val failure = library.failure
+    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (failure == null) {
+            Label(stringResource(R.string.loading), color = LocalPalette.current.secondary)
+        } else {
+            Label(LocalResources.current.describe(failure), color = LocalPalette.current.destructive, modifier = Modifier.padding(24.dp))
+            TextButton(stringResource(R.string.retry)) { library.refresh() }
+        }
+    }
+}
+
+/** The Library's large title in the bar's row, over the photos, with one line under it. */
+@Composable
+private fun Title(library: Library, index: TimelineIndex, grid: LazyGridState, mode: Mode) {
+    val format = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    // The days of the photos in view while scrolled back; the count at the newest end.
+    val range by remember(index, grid) {
+        derivedStateOf {
+            if (!grid.canScrollForward) return@derivedStateOf null
+            val items = grid.layoutInfo.visibleItemsInfo
+            fun day(cell: Int?) = cell?.let { library.asset((it - index.lead).coerceAtLeast(0)) }
+                ?.let { runCatching { format.format(localTime(it.fileCreatedAt, it.localOffsetHours)) }.getOrNull() }
+            val first = day(items.firstOrNull()?.index)
+            val last = day(items.lastOrNull()?.index)
+            if (first == null || last == null) null else if (first == last) first else "$first – $last"
+        }
+    }
+    val over = mode == Mode.All
+    val color = if (over) Color.White else LocalPalette.current.label
+    val shade = if (over) {
+        Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))
+    } else {
+        Brush.verticalGradient(listOf(LocalPalette.current.background, LocalPalette.current.background.copy(alpha = 0f)))
+    }
+    Column(Modifier.fillMaxWidth().background(shade).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
+        Label(stringResource(R.string.library), Type.largeTitle, color)
+        Label(
+            (if (over) range else null) ?: pluralStringResource(R.plurals.items, index.total, index.total),
+            Type.caption, color,
+        )
+    }
+}
+
+/**
+ * The floating tab bar. Scrolled back in All, it shrinks to the Library's tab, and Years, Months and All stand between
+ * it and Search; in Years and Months the whole bar stays with them in a capsule above it.
+ */
+@Composable
+private fun BottomBar(
+    page: Page,
+    mode: Mode,
+    shrunk: Boolean,
+    onPage: (Page) -> Unit,
+    onMode: (Mode) -> Unit,
+    modifier: Modifier,
+) {
+    val library = Tab(Lucide.drawable.lucide_ic_images, stringResource(R.string.library))
+    val albums = Tab(Lucide.drawable.lucide_ic_library, stringResource(R.string.albums))
+    val search = Tab(Lucide.drawable.lucide_ic_search, stringResource(R.string.search))
+    val modes = listOf(stringResource(R.string.years), stringResource(R.string.months), stringResource(R.string.all))
+    Column(
+        modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (page == Page.Library && mode != Mode.All) {
+            Box(Modifier.glass().padding(3.dp)) {
+                Segmented(modes, mode.ordinal, Modifier.width(270.dp)) { onMode(Mode.entries[it]) }
+            }
+        }
+        AnimatedContent(
+            shrunk,
+            transitionSpec = {
+                (fadeIn() + scaleIn(initialScale = 0.92f)).togetherWith(fadeOut() + scaleOut(targetScale = 0.92f))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "bar",
+        ) { small ->
+            if (small) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Box(Modifier.glass().padding(4.dp)) { TabItem(library, true, 54.dp) { onPage(Page.Library) } }
+                    Box(Modifier.weight(1f).glass().padding(horizontal = 4.dp, vertical = 13.dp)) {
+                        Segmented(modes, mode.ordinal, Modifier.fillMaxWidth()) { onMode(Mode.entries[it]) }
+                    }
+                    Box(Modifier.glass().padding(4.dp)) { TabItem(search, false, 54.dp) { onPage(Page.Search) } }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Row(Modifier.glass().padding(4.dp).height(54.dp)) {
+                        TabItem(library, page == Page.Library, 92.dp) { onPage(Page.Library) }
+                        TabItem(albums, page == Page.Albums, 92.dp) { onPage(Page.Albums) }
+                    }
+                    Box(Modifier.glass().padding(4.dp)) { TabItem(search, page == Page.Search, 54.dp) { onPage(Page.Search) } }
+                }
+            }
+        }
+    }
+}

@@ -32,4 +32,22 @@
     <string name="error_no_passwords">Dieser Server erlaubt keine Anmeldung mit Passwort. Verwende einen API-Schlüssel.</string>
     <string name="error_key">Der Server hat den API-Schlüssel nicht akzeptiert.</string>
     <string name="error_other">Etwas ist schiefgegangen: %s</string>
+    <string name="albums">Alben</string>
+    <string name="search">Suche</string>
+    <string name="account">Konto</string>
+    <string name="years">Jahre</string>
+    <string name="months">Monate</string>
+    <string name="all">Alle</string>
+    <string name="back">Zurück</string>
+    <string name="info">Info</string>
+    <string name="play">Abspielen</string>
+    <string name="pause">Pause</string>
+    <string name="cannot_play">Dieses Video kann nicht abgespielt werden.</string>
+    <string name="location">Ort</string>
+    <string name="people">Personen</string>
+    <string name="no_camera">Keine Kameradaten</string>
+    <string name="not_yet">Noch nicht gebaut.</string>
+    <string name="done">Fertig</string>
+    <string name="scroll_test">Scrolltest: 10\'000 Fotos</string>
+    <string name="scroll_result">%1$d Fotos in %2$.0f s gescrollt\n%3$d Frames\nMedian %4$.1f ms\n90. Perzentil %5$.1f ms\n99. Perzentil %6$.1f ms\nSchlechtester %7$.1f ms\nNach der Frist %8$d (%9$.1f %%)</string>
 </resources>

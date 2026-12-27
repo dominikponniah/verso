@@ -3,7 +3,8 @@
 A native Android app for an Immich library, on the same Rust core as Verso's other editions (`shared/`). Unofficial,
 not affiliated with Immich. The app is called "Verso Android (Dev)" (`io.github.dominikponniah.verso.dev`).
 
-It signs in with an email and password or an API key and shows the library's count and newest photo.
+It signs in with an email and password or an API key, shows the library by years, months or all photos with a date
+scroller, and views photos and videos with their details. Albums, favourites and search are not built yet.
 
 ## Build
 
@@ -27,6 +28,16 @@ Tell Gradle where the SDK is, with `ANDROID_HOME` or `sdk.dir=...` in `android/l
 
 Gradle builds the bridge (`shared/verso-bridge`) and its Kotlin bindings itself. The APK is
 `app/build/outputs/apk/debug/app-debug.apk`, for 64-bit ARM phones with Android 12 or later.
+
+## Frame times
+
+The account button on the Albums tab has a scroll test: it scrolls through 10,000 photos (the library needs that many)
+and shows the frame times the system measured. A debug build draws Compose noticeably slower than a release build would.
+
+## Licences
+
+The font Inter (SIL Open Font License, `licenses/Inter-OFL.txt`). Icons from Lucide (ISC). The ThumbHash decoder is a
+port of Evan Wallace's (MIT). The rest of Verso's credits are in [CREDITS.md](../CREDITS.md).
 
 ## Install
 

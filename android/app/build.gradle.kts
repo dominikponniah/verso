@@ -104,4 +104,11 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.jna) { artifact { type = "aar" } }
     implementation(libs.rustls.verifier) { artifact { type = "aar" } }
+    implementation(libs.coil.compose)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+    implementation(libs.lucide)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui.compose)
+    testImplementation(libs.junit)
 }
