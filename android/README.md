@@ -11,7 +11,8 @@ Backup (account button on the Albums tab) sends the photos and videos of the cho
 have yet; the camera's folder is chosen at first. "Back Up Now" does it by hand. With "Upload Automatically" on, new
 photos go as they are taken, and every hour what that missed. Without "Use Cellular" it waits for Wi-Fi. Android stops
 long work in the background after some minutes and carries on later, so a large first backup is quickest with the app
-open. Favourites and uploads are all the app changes on the server, and it deletes nothing, there or on the phone. A
+open. With "Folders as Albums" on, each folder's photos also go into the person's own album of its name, made where there is
+none; nothing is taken out. Favourites, uploads and these albums are all the app changes on the server, and it deletes nothing, there or on the phone. A
 file the server is known to have is not looked at again, so one deleted on the server is not sent back, until signing
 out.
 

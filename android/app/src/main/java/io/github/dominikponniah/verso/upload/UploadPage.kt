@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
 private val Green = Color(0xFF34C759)
 private val Orange = Color(0xFFFF9500)
 
-private class Look(val folders: List<MediaFolder>, val selected: Set<String>, val total: Int, val there: Int)
+private class Look(val folders: List<MediaFolder>, val selected: Set<String>, val total: Int, val there: Int, val unfiled: Int)
 
 /**
  * The Backup page, laid out as the iPhone's: the status at the top with one bar and one button, then what is on this
@@ -110,7 +110,9 @@ fun ColumnScope.BackupPage() {
             val selected = settings.chosen(folders)
             val items = all.filter { it.folder in selected }
             val ledger = Ledger(context)
-            Look(folders, selected, items.size, items.count { it.key in ledger })
+            // What is on the server but not yet in its folder's album.
+            val unfiled = if (settings.folderAlbums) items.count { it.key in ledger && !ledger.isAlbumed(it.key) && it.folderName.isNotBlank() } else 0
+            Look(folders, selected, items.size, items.count { it.key in ledger }, unfiled)
         }
     }
     val now = look
@@ -125,13 +127,13 @@ fun ColumnScope.BackupPage() {
     val (icon, color, title) = when {
         running -> Triple(Lucide.drawable.lucide_ic_cloud_upload, palette.accent, R.string.backing_up)
         info?.state == WorkInfo.State.FAILED -> Triple(Lucide.drawable.lucide_ic_triangle_alert, Orange, R.string.backup_stopped)
-        open == 0 -> Triple(Lucide.drawable.lucide_ic_cloud_check, Green, R.string.backed_up)
+        open == 0 && now.unfiled == 0 -> Triple(Lucide.drawable.lucide_ic_cloud_check, Green, R.string.backed_up)
         waiting -> Triple(Lucide.drawable.lucide_ic_cloud, palette.secondary, R.string.backup_waiting)
         else -> Triple(Lucide.drawable.lucide_ic_cloud_upload, palette.accent, R.string.backup)
     }
     val line = when {
         info?.state == WorkInfo.State.FAILED -> error ?: ""
-        open == 0 -> pluralStringResource(R.plurals.items, now.total, now.total)
+        open == 0 && now.unfiled == 0 -> pluralStringResource(R.plurals.items, now.total, now.total)
         waiting -> stringResource(
             when {
                 settings.chargingOnly && automatic -> R.string.waits_charger
@@ -139,6 +141,7 @@ fun ColumnScope.BackupPage() {
                 else -> R.string.upload_waiting_wifi
             },
         )
+        open == 0 -> pluralStringResource(R.plurals.to_file, now.unfiled, now.unfiled)
         else -> pluralStringResource(R.plurals.to_go, open, open)
     }
     Status(icon, color, stringResource(title), line)
@@ -148,12 +151,12 @@ fun ColumnScope.BackupPage() {
             if (open > 0) Box(Modifier.weight(open.toFloat()).fillMaxHeight().background(palette.accent))
         }
     }
-    if (running && error != null) Label(error, Type.footnote, Orange, Modifier.padding(top = 8.dp))
+    if (error != null && info?.state != WorkInfo.State.FAILED) Label(error, Type.footnote, Orange, Modifier.padding(top = 8.dp))
     Box(Modifier.padding(top = 16.dp)) {
         if (running) {
             TextButton(stringResource(R.string.cancel), palette.destructive) { UploadWorker.cancel(context) }
         } else {
-            FilledButton(stringResource(R.string.upload_now), enabled = open > 0) { UploadWorker.start(context, byHand = true) }
+            FilledButton(stringResource(R.string.upload_now), enabled = open > 0 || now.unfiled > 0) { UploadWorker.start(context, byHand = true) }
         }
     }
     if (access == Media.Access.Some) {
@@ -221,6 +224,15 @@ fun ColumnScope.BackupPage() {
             }
         }
     }
+    Box(Modifier.padding(top = 16.dp)) {
+        Group {
+            SwitchRow(stringResource(R.string.folder_albums), settings.folderAlbums.also { changes }) {
+                settings.folderAlbums = it
+                changed()
+            }
+        }
+    }
+    Label(stringResource(R.string.folder_albums_note), Type.footnote, palette.secondary, Modifier.padding(16.dp, 10.dp))
     Label(stringResource(R.string.upload_note), Type.footnote, palette.secondary, Modifier.padding(16.dp, 10.dp))
 }
 

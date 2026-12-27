@@ -93,4 +93,10 @@
         <item quantity="one">Noch %,d Objekt</item>
         <item quantity="other">Noch %,d Objekte</item>
     </plurals>
+    <string name="folder_albums">Ordner als Album</string>
+    <string name="folder_albums_note">Legt die Fotos jedes Ordners in ein gleichnamiges Album. Aus Alben wird nichts entfernt und nichts gelöscht.</string>
+    <plurals name="to_file">
+        <item quantity="one">Noch %,d Objekt ins Album</item>
+        <item quantity="other">Noch %,d Objekte in Alben</item>
+    </plurals>
 </resources>

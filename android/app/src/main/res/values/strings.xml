@@ -93,4 +93,10 @@
         <item quantity="one">%,d item to go</item>
         <item quantity="other">%,d items to go</item>
     </plurals>
+    <string name="folder_albums">Folders as Albums</string>
+    <string name="folder_albums_note">Puts each folder\'s photos into an album of the same name. Nothing is taken out of an album or deleted.</string>
+    <plurals name="to_file">
+        <item quantity="one">%,d item to add to albums</item>
+        <item quantity="other">%,d items to add to albums</item>
+    </plurals>
 </resources>

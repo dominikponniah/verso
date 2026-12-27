@@ -330,22 +330,53 @@ impl ApiConnection {
 
 // Uploading a file the app holds.
 
+/// What the server says of a checksum before any upload.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GalleryUploadCheck {
+    /// The server would take the file: the library does not have it, and nothing speaks against it.
+    pub wanted: bool,
+    /// The Asset holding these bytes, unless it is in the trash.
+    pub asset_id: Option<String>,
+}
+
+/// How an upload ended.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GalleryUploaded {
+    /// The Asset holding the file's bytes, unless it is in the trash.
+    pub asset_id: Option<String>,
+    /// New in the library, not one it had already.
+    pub new: bool,
+}
+
 #[uniffi::export]
 impl ApiConnection {
-    /// For each checksum (SHA-1, hex or base64), in order: whether the server wants no upload of it, because the
-    /// library has those bytes already (in the trash too) or refuses them.
-    pub async fn upload_check(&self, checksums: Vec<String>) -> Result<Vec<bool>, BridgeError> {
+    /// For each checksum (SHA-1, hex or base64), in order, what the server says of it.
+    pub async fn upload_check(&self, checksums: Vec<String>) -> Result<Vec<GalleryUploadCheck>, BridgeError> {
         let client = self.client.clone();
         on_runtime(async move {
             let checks = client.bulk_upload_check(&checksums).await.map_err(refused)?;
-            Ok(checks.into_iter().map(|check| check != UploadCheck::Accept).collect())
+            Ok(checks
+                .into_iter()
+                .map(|check| match check {
+                    UploadCheck::Accept => GalleryUploadCheck { wanted: true, asset_id: None },
+                    UploadCheck::Duplicate { asset_id, trashed } => {
+                        GalleryUploadCheck { wanted: false, asset_id: (!trashed).then_some(asset_id) }
+                    }
+                    UploadCheck::Reject { .. } => GalleryUploadCheck { wanted: false, asset_id: None },
+                })
+                .collect())
         })
         .await
     }
 
-    /// Upload the finished file at `path` as `file_name`; whether it is new in the library. The caller bounds the call:
-    /// no request timeout applies.
-    pub async fn upload_original(&self, path: String, file_name: String, created: SystemTime, modified: SystemTime) -> Result<bool, BridgeError> {
+    /// Upload the finished file at `path` as `file_name`. The caller bounds the call: no request timeout applies.
+    pub async fn upload_original(
+        &self,
+        path: String,
+        file_name: String,
+        created: SystemTime,
+        modified: SystemTime,
+    ) -> Result<GalleryUploaded, BridgeError> {
         let client = self.client.clone();
         on_runtime(async move {
             let outcome = client
@@ -353,7 +384,10 @@ impl ApiConnection {
                 .await
                 .map_err(refused)?;
             log::info!("typed: an upload");
-            Ok(matches!(outcome, UploadOutcome::Created(_)))
+            Ok(match outcome {
+                UploadOutcome::Created(id) => GalleryUploaded { asset_id: Some(id), new: true },
+                UploadOutcome::Duplicate { id, trashed } => GalleryUploaded { asset_id: (!trashed).then_some(id), new: false },
+            })
         })
         .await
     }

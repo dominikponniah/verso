@@ -61,6 +61,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     private var inARow = 0
     private var lastError: String? = null
     private var stop = false
+    private var albumsRefused = false
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val account = AccountStore(applicationContext).load() ?: return@withContext Result.failure()
@@ -74,6 +75,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
 
         val temporary = File(applicationContext.cacheDir, "upload").apply { deleteRecursively(); mkdirs() }
         val api = ApiConnection(account.server, account.credential, null)
+        val albums = FolderAlbums(api, settings, ledger)
         try {
             // Again until a look finds nothing new: photos are taken while others go.
             while (!stop) {
@@ -84,10 +86,15 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 total = items.size
                 done = items.count { it.key in ledger }
                 report()
-                if (open.isEmpty()) break
+                if (settings.folderAlbums) {
+                    identify(api, items, ledger)
+                    if (!stop) file(albums, items)
+                }
+                if (open.isEmpty() || stop) break
                 for (batch in open.chunked(BATCH)) {
                     batch.forEach { tried.add(it.key) }
                     upload(api, batch.filter { allowed(it, settings) }, ledger, temporary)
+                    if (settings.folderAlbums && !stop) file(albums, batch)
                     if (stop) break
                 }
             }
@@ -113,8 +120,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         for ((place, pair) in checksums.withIndex()) {
             if (stop) return
             val item = pair.first
-            if (there[place] || attempt { send(api, item, temporary) } != null) {
-                ledger.add(item.key)
+            val check = there[place]
+            val known = if (check.wanted) attempt { send(api, item, temporary) } else Sent(check.assetId)
+            if (known != null) {
+                ledger.add(item.key, known.asset)
                 done++
             }
             report()
@@ -135,6 +144,20 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             throw error
         } catch (error: Exception) {
             note(error, server)
+        }
+    }
+
+    /** Filing into albums. An account or key that may not touch albums still uploads. */
+    private suspend fun file(albums: FolderAlbums, items: List<MediaItem>) {
+        if (albumsRefused) return
+        attempt {
+            try {
+                albums.file(items)
+            } catch (error: BridgeException.NotPermitted) {
+                albumsRefused = true
+                failed++
+                lastError = applicationContext.resources.describe(error)
+            }
         }
     }
 
@@ -163,15 +186,37 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /**
+     * Ask for the Assets of files known to be on the server without one noted, for their albums. One no longer there is
+     * not sent again, and one without an Asset to name is not asked about twice.
+     */
+    private suspend fun identify(api: ApiConnection, items: List<MediaItem>, ledger: Ledger) {
+        val unknown = items.filter { it.key in ledger && ledger.asset(it.key) == null && !ledger.isAlbumed(it.key) }
+        for (batch in unknown.chunked(BATCH)) {
+            if (stop) return
+            val checksums = batch.mapNotNull { item -> attempt(server = false) { item to checksum(item) } }
+            if (checksums.isEmpty()) continue
+            val there = attempt { api.uploadCheck(checksums.map { it.second }) } ?: continue
+            for ((place, pair) in checksums.withIndex()) {
+                val asset = there[place].assetId
+                if (asset != null) ledger.add(pair.first.key, asset) else ledger.markAlbumed(listOf(pair.first.key))
+            }
+        }
+    }
+
+    /** A file the server now has, and the Asset holding it, if it named one. */
+    private class Sent(val asset: String?)
+
     /** The core uploads a file by its path, so the original is copied into the app's cache for the time of it. */
-    private suspend fun send(api: ApiConnection, item: MediaItem, directory: File) {
+    private suspend fun send(api: ApiConnection, item: MediaItem, directory: File): Sent {
         if (directory.usableSpace < item.size + 200L * 1024 * 1024) throw IOException("Not enough free space to copy ${item.name}")
         val copy = File(directory, "original")
         try {
             item.open(applicationContext).use { source -> copy.outputStream().use { source.copyTo(it, 256 * 1024) } }
             if (copy.length() != item.size) throw IOException("${item.name} changed while it was read")
-            val new = withTimeout(PER_FILE) { api.uploadOriginal(copy.path, item.name, item.taken, item.modified) }
-            if (new) sent++
+            val uploaded = withTimeout(PER_FILE) { api.uploadOriginal(copy.path, item.name, item.taken, item.modified) }
+            if (uploaded.new) sent++
+            return Sent(uploaded.assetId)
         } finally {
             copy.delete()
         }
