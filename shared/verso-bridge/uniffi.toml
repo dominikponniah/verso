@@ -4,3 +4,11 @@
 # `BridgeError`'s description is Verso's own, in the person's language (mac/Shared/BridgeErrors.swift), rather than
 # uniffi's, which names the error's Swift case and fields.
 omit_localized_error_conformance = true
+
+# The Kotlin bindings, for the Android app. Verso Drive's object is left out: Android has no drive, and its name is
+# JNA's `Library` there. An exception has a `message` of its own, so that field is renamed. Swift keeps the Rust names.
+[bindings.kotlin]
+exclude = ["Library"]
+
+[bindings.kotlin.rename]
+"BridgeError.Refused.message" = "reason"

@@ -265,6 +265,21 @@ impl Client {
         Ok(written)
     }
 
+    /// The address of an Asset's original and the header that signs in, for a player or an image loader that reads
+    /// it itself. The header is the credential: never log it.
+    pub fn original_address(&self, id: &str) -> (String, Option<(String, String)>) {
+        self.address(&["assets", id, "original"])
+    }
+
+    /// [`Client::original_address`] for the video as Immich plays it.
+    pub fn video_playback_address(&self, id: &str) -> (String, Option<(String, String)>) {
+        self.address(&["assets", id, "video", "playback"])
+    }
+
+    fn address(&self, segments: &[&str]) -> (String, Option<(String, String)>) {
+        (self.endpoint(segments).to_string(), self.auth_header_text())
+    }
+
     /// A server-made thumbnail and its content type (`GET /assets/{id}/thumbnail?size=...`).
     /// Needs `asset.view`.
     pub async fn thumbnail(&self, id: &str, size: ThumbnailSize) -> Result<(Bytes, String), ApiError> {

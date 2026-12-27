@@ -345,6 +345,12 @@ impl Client {
         self.inner.credential.as_ref()
     }
 
+    /// The credential's header as text, for [`Client::original_address`].
+    pub(crate) fn auth_header_text(&self) -> Option<(String, String)> {
+        let (name, value) = self.inner.auth_header.as_ref()?;
+        Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
+    }
+
     /// The URL of an endpoint below `/api`, one percent-encoded segment per element.
     pub(crate) fn endpoint(&self, segments: &[&str]) -> Url {
         let mut url = self.inner.api_url.clone();

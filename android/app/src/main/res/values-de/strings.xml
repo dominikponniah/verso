@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Verso Android (Dev)</string>
+    <string name="sign_in_title">Anmelden</string>
+    <string name="server">Server-URL</string>
+    <string name="email">E-Mail</string>
+    <string name="password">Passwort</string>
+    <string name="api_key">API-Schlüssel</string>
+    <string name="with_password">Passwort</string>
+    <string name="sign_in">Anmelden</string>
+    <string name="signing_in">Anmeldung läuft…</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="unofficial">Inoffiziell, nicht mit Immich verbunden.</string>
+    <string name="library">Mediathek</string>
+    <string name="loading">Wird geladen…</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="empty_library">Noch keine Fotos.</string>
+    <plurals name="items">
+        <item quantity="one">%d Objekt</item>
+        <item quantity="other">%d Objekte</item>
+    </plurals>
+    <string name="server_version">Immich %s</string>
+
+    <string name="error_signed_out">Der Server akzeptiert diese Anmeldung nicht mehr.</string>
+    <string name="error_unreachable">Der Server ist nicht erreichbar.</string>
+    <string name="error_busy">Der Server ist ausgelastet. Versuche es später erneut.</string>
+    <string name="error_permission">Der Anmeldung fehlt die Berechtigung %s.</string>
+    <string name="error_certificate">Dieses Gerät vertraut dem Zertifikat des Servers nicht.</string>
+    <string name="error_address">Diese Adresse kann nicht verwendet werden.</string>
+    <string name="error_too_old">Der Server läuft mit Immich %1$s; nötig ist %2$s oder neuer.</string>
+    <string name="error_wrong_password">E-Mail oder Passwort ist falsch.</string>
+    <string name="error_no_passwords">Dieser Server erlaubt keine Anmeldung mit Passwort. Verwende einen API-Schlüssel.</string>
+    <string name="error_key">Der Server hat den API-Schlüssel nicht akzeptiert.</string>
+    <string name="error_other">Etwas ist schiefgegangen: %s</string>
+</resources>

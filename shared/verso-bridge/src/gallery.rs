@@ -11,7 +11,7 @@ use immich_api::timeline::{BucketAsset, TimelineOptions, TimelineScope, YearMont
 use immich_api::{
     Album, AlbumChanges, AlbumMember, AlbumRole, ApiError, AssetChanges, AssetDetails, AssetOrder, Client, ComposedRequest, Exif,
     FlatSearch, NewAlbum, NewMember, NewPerson, NewSharedLink, Partner, PartnerDirection, PeopleQuery, Person, PersonChanges, Secret,
-    SharedLink, SharedLinkChanges, SharedLinkKind, User, Visibility,
+    SharedLink, SharedLinkChanges, SharedLinkKind, ThumbnailSize, User, Visibility,
 };
 use immich_api::account::{AccountChanges, AuthStatus, Proof};
 use immich_api::admin::{Library, LibrarySettings, NewUser, Queue, QueueCommand, QueueName, UserChanges};
@@ -85,6 +85,43 @@ impl ApiConnection {
         })
         .await
     }
+}
+
+// Pictures and videos, for an app whose image loader and player are not handed the API's addresses: Android's.
+
+/// Where a player or an image loader reads an Asset's file itself, and the headers that sign it in.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MediaRequest {
+    pub url: String,
+    pub headers: Vec<ApiField>,
+}
+
+#[uniffi::export]
+impl ApiConnection {
+    /// An Asset's small thumbnail, or its larger preview, as Immich's web app shows it, edits applied.
+    pub async fn asset_thumbnail(&self, id: String, preview: bool) -> Result<Vec<u8>, BridgeError> {
+        let client = self.client.clone();
+        on_runtime(async move {
+            let size = if preview { ThumbnailSize::Preview } else { ThumbnailSize::Thumbnail };
+            let (bytes, _) = client.edited_thumbnail(&id, size).await.map_err(refused)?;
+            Ok(bytes.to_vec())
+        })
+        .await
+    }
+
+    /// The video as Immich plays it.
+    pub fn video_request(&self, id: String) -> MediaRequest {
+        media_request(self.client.video_playback_address(&id))
+    }
+
+    /// The file as it was uploaded.
+    pub fn original_request(&self, id: String) -> MediaRequest {
+        media_request(self.client.original_address(&id))
+    }
+}
+
+fn media_request((url, header): (String, Option<(String, String)>)) -> MediaRequest {
+    MediaRequest { url, headers: header.into_iter().map(|(name, value)| ApiField { name, value }).collect() }
 }
 
 // The typed calls (ARCHITECTURE.md, "Verso on the Mac"): immich-api's own requests and decoding, the Linux gallery's,

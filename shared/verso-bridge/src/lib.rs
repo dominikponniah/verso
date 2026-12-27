@@ -32,6 +32,8 @@ use sha2::{Digest, Sha256};
 
 uniffi::setup_scaffolding!();
 
+#[cfg(target_os = "android")]
+mod android;
 mod arrangements;
 mod gallery;
 mod kept;
@@ -42,12 +44,12 @@ mod welcome;
 
 pub use gallery::{ApiAnswer, ApiConnection, ApiField};
 
-/// The system's own judgement of a server's certificate on macOS and iOS, handed to immich-api once, before the first
+/// The system's own judgement of a server's certificate on macOS, iOS and Android, handed to immich-api once, before the first
 /// client: iOS lets no program list its trusted roots, so `rustls-native-certs` finds none there, and on the Mac it
 /// follows the trust settings the user and their profiles give too. immich-api checks the certificate trusted for the
 /// server after it (`immich_api::certificate`). Elsewhere immich-api's own roots stay.
 fn install_platform_tls() {
-    #[cfg(target_vendor = "apple")]
+    #[cfg(any(target_vendor = "apple", target_os = "android"))]
     {
         static INSTALLED: std::sync::Once = std::sync::Once::new();
         INSTALLED.call_once(|| {
@@ -131,7 +133,13 @@ pub fn certificate_details(der: Vec<u8>) -> ServerCertificate {
 
 /// What the bridge tells a server it is: `verso`, with its version, as Verso's window on Linux says it.
 fn user_agent() -> String {
-    let system = if cfg!(target_os = "ios") { "iOS" } else { "macOS" };
+    let system = if cfg!(target_os = "ios") {
+        "iOS"
+    } else if cfg!(target_os = "android") {
+        "Android"
+    } else {
+        "macOS"
+    };
     format!("verso/{} ({system})", product::VERSION)
 }
 
@@ -2343,6 +2351,8 @@ pub fn start_logging() {
             let _ = oslog::OsLogger::new(product::current().id).level_filter(log::LevelFilter::Info).init();
         });
     }
+    #[cfg(target_os = "android")]
+    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("verso"));
 }
 
 /// The bridge's tokio runtime, which reqwest needs; Swift's executor only polls the results.

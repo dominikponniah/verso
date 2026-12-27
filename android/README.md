@@ -1,0 +1,46 @@
+# Verso for Android (development build)
+
+A native Android app for an Immich library, on the same Rust core as Verso's other editions (`shared/`). Unofficial,
+not affiliated with Immich. The app is called "Verso Android (Dev)" (`io.github.dominikponniah.verso.dev`).
+
+It signs in with an email and password or an API key and shows the library's count and newest photo.
+
+## Build
+
+You need JDK 21 (17 or later), Rust with `rustup`, and the Android SDK with `platforms;android-37.2`,
+`build-tools;37.0.0` and `ndk;30.0.16248370`. Then:
+
+```bash
+rustup target add aarch64-linux-android
+```
+
+```bash
+cargo install cargo-ndk --version 4.1.2 --locked
+```
+
+Tell Gradle where the SDK is, with `ANDROID_HOME` or `sdk.dir=...` in `android/local.properties`, and build in
+`android/`:
+
+```bash
+./gradlew assembleDebug
+```
+
+Gradle builds the bridge (`shared/verso-bridge`) and its Kotlin bindings itself. The APK is
+`app/build/outputs/apk/debug/app-debug.apk`, for 64-bit ARM phones with Android 12 or later.
+
+## Install
+
+Copy the APK to the phone and open it (allow installing from that app when asked), or with the phone connected:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The debug build is signed with this computer's debug key. An APK built elsewhere has another key: uninstall the app
+before installing it.
+
+## What it keeps and where it connects
+
+The server's address and the API key or session token, encrypted with a key in the Android Keystore, left out of
+backups. It connects to that server alone. A plain `http://` address is allowed, as home servers often have one; the
+sign-in then travels unencrypted. A certificate the phone does not trust is refused.
